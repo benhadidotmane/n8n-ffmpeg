@@ -18,10 +18,15 @@ USER root
 # CDN bumps apk-tools (e.g. 2.14.9 -> 2.14.10) a reinstall pulls a libapk2
 # that no longer matches the pinned hash and the build breaks. Instead we keep
 # the static apk binary from the donor stage as /sbin/apk: it never touches
-# the pinned packages, installs ffmpeg cleanly, and leaves users a working apk
-# for adding their own packages at runtime. The Alpine version is detected
-# from /etc/os-release (the hardened base ships no /etc/alpine-release) so the
-# repositories always match the runtime base, even across Alpine bumps.
+# the pinned packages, installs ffmpeg and yt-dlp cleanly, and leaves users a
+# working apk for adding their own packages at runtime (as root). The Alpine
+# version is detected from /etc/os-release (the hardened base ships no
+# /etc/alpine-release) so the repositories always match the runtime base, even
+# across Alpine bumps.
+#
+# yt-dlp is installed from Alpine's community repo; it pulls in python3 as a
+# dependency. ffmpeg is already present, which yt-dlp uses for merging and
+# post-processing.
 COPY --from=apktools /sbin/apk.static /sbin/apk.static
 COPY --from=apktools /etc/apk/keys /tmp/apk-keys
 RUN RUNTIME_ALPINE_VERSION=$(. /etc/os-release && printf '%s' "$VERSION_ID" | cut -d. -f1,2) \
@@ -29,14 +34,15 @@ RUN RUNTIME_ALPINE_VERSION=$(. /etc/os-release && printf '%s' "$VERSION_ID" | cu
     && mkdir -p /etc/apk /etc/apk/keys \
     && { cp -n /tmp/apk-keys/* /etc/apk/keys/ || true; } \
     && printf 'https://dl-cdn.alpinelinux.org/alpine/v%s/main\nhttps://dl-cdn.alpinelinux.org/alpine/v%s/community\n' "$RUNTIME_ALPINE_VERSION" "$RUNTIME_ALPINE_VERSION" > /etc/apk/repositories \
-    && /sbin/apk.static add --no-cache ffmpeg ffmpeg-dev \
+    && /sbin/apk.static add --no-cache ffmpeg ffmpeg-dev yt-dlp \
     && mv /sbin/apk.static /sbin/apk \
     && rm -rf /tmp/apk-keys /var/cache/apk/*
 
 # Switch back to the default user.
 USER node
 
-# Verify n8n and ffmpeg.
+# Verify n8n, ffmpeg and yt-dlp.
 RUN n8n --version \
     && ffmpeg -version \
-    && ffprobe -version
+    && ffprobe -version \
+    && yt-dlp --version
